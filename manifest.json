@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Send to SmartTube",
+  "version": "1.0.0",
+  "description": "Send YouTube videos to your TV via a Home Assistant webhook.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    },
+    "default_title": "Send to SmartTube"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": ["activeTab", "contextMenus", "notifications"],
+  "host_permissions": ["http://homeassistant.local:8123/*"]
+}
