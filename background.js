@@ -7,6 +7,8 @@ const CONTEXT_MENU_TITLE = "Send to SmartTube";
 const PAGE_MENU_ID = "send-to-smarttube-page";
 const LINK_MENU_ID = "send-to-smarttube-link";
 const DEDUPE_WINDOW_MS = 1000;
+// Below this many seconds, start from the beginning instead of resuming.
+const MIN_RESUME_SECONDS = 5;
 
 // Matches youtube.com/watch, m.youtube.com/watch and youtu.be/<id> links.
 const YOUTUBE_WATCH_PATTERN = /^https:\/\/(www\.|m\.)?youtube\.com\/watch\?.*\bv=/;
@@ -44,6 +46,58 @@ function isDuplicateSend(url) {
   lastSentUrl = url;
   lastSentAt = now;
   return false;
+}
+
+// Runs in the YouTube tab's page context: returns the current playback
+// position in seconds and pauses the browser player so it doesn't keep
+// playing alongside the TV. Prefers YouTube's player API (which ignores ad
+// playback), falling back to the raw <video> element.
+function readPlaybackPositionAndPause() {
+  const player = document.getElementById("movie_player");
+  const video = document.querySelector("video.html5-main-video") || document.querySelector("video");
+  let seconds = null;
+  if (player && typeof player.getCurrentTime === "function") {
+    seconds = player.getCurrentTime();
+  } else if (video) {
+    seconds = video.currentTime;
+  }
+  if (player && typeof player.pauseVideo === "function") {
+    player.pauseVideo();
+  } else if (video) {
+    video.pause();
+  }
+  return typeof seconds === "number" && isFinite(seconds) ? seconds : null;
+}
+
+async function getPlaybackPosition(tabId) {
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: readPlaybackPositionAndPause,
+    });
+    return result ? result.result : null;
+  } catch (error) {
+    console.warn("[SmartTube] Could not read playback position:", error);
+    return null;
+  }
+}
+
+// Returns the URL with a t=<seconds> parameter set (or removed when near
+// the start), so SmartTube resumes where the browser left off.
+function withTimestamp(url, seconds) {
+  const parsed = new URL(url);
+  parsed.searchParams.delete("t");
+  if (typeof seconds === "number" && seconds >= MIN_RESUME_SECONDS) {
+    parsed.searchParams.set("t", String(Math.floor(seconds)));
+  }
+  return parsed.toString();
+}
+
+// Sends the current tab's video, resuming at the browser's playback position.
+async function sendCurrentTab(tab) {
+  const seconds = await getPlaybackPosition(tab.id);
+  sendToSmartTube(withTimestamp(tab.url, seconds), stripYouTubeSuffix(tab.title));
 }
 
 // POSTs the URL to Home Assistant and shows a success/failure notification.
@@ -87,7 +141,7 @@ chrome.action.onClicked.addListener((tab) => {
     notify(CONTEXT_MENU_TITLE, "This isn't a YouTube video page.");
     return;
   }
-  sendToSmartTube(tab.url, stripYouTubeSuffix(tab.title));
+  sendCurrentTab(tab);
 });
 
 // --- Context menu -------------------------------------------------------
@@ -135,6 +189,6 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       notify(CONTEXT_MENU_TITLE, "This isn't a YouTube video page.");
       return;
     }
-    sendToSmartTube(tab.url, stripYouTubeSuffix(tab.title));
+    sendCurrentTab(tab);
   }
 });

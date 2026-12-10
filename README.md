@@ -10,6 +10,10 @@ to your TV by calling a Home Assistant webhook.
 - **Right-click menu** (the primary way to use it): right-click anywhere on a
   YouTube watch page, or right-click a YouTube video link on any page, and
   choose **Send to SmartTube**.
+- **Resumes where you left off**: when sending the page you're watching, the
+  current playback position is added to the URL as `t=<seconds>` and the
+  browser player is paused, so the TV picks up from the same spot. (Links
+  sent from the right-click link menu start from the beginning.)
 - Shows a desktop notification on success (`Sent to Living Room TV.`,
   including the video title when known) or failure (HTTP status / error).
 - Ignores duplicate clicks on the same URL within one second.
@@ -20,7 +24,7 @@ to your TV by calling a Home Assistant webhook.
 POST http://homeassistant.local:8123/api/webhook/send_youtube_to_tv
 Content-Type: application/json
 
-{ "url": "<youtube url>" }
+{ "url": "https://www.youtube.com/watch?v=<id>&t=<seconds>" }
 ```
 
 Make sure this webhook exists in your Home Assistant automations before
@@ -64,8 +68,9 @@ successes, and failures are logged there with a `[SmartTube]` prefix.
 
 ## Notes
 
-- The extension only requests `activeTab`, `contextMenus`, and
-  `notifications` permissions, plus host access to
+- The extension only requests `activeTab`, `contextMenus`, `notifications`,
+  and `scripting` (to read the playback position from the YouTube tab)
+  permissions, plus host access to
   `http://homeassistant.local:8123/*` for the webhook call — nothing else.
 - If your Home Assistant instance uses a different hostname/port or HTTPS,
   update `WEBHOOK_URL` in `background.js` and the matching entry in
